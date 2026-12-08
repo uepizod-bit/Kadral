@@ -42,6 +42,24 @@ async def process(u,c):
     if out.stat().st_size>49_000_000: await m.reply_text('Natija Telegram limitidan katta. Qisqaroq video yuboring.'); return
     with out.open('rb') as video: await m.reply_video(video,supports_streaming=True,write_timeout=180)
   except Exception: await m.reply_text('Faylni qayta ishlashda xatolik. Boshqa video yoki CSV bilan sinang.')
-app=Application.builder().token(TOKEN).build()
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from telegram import MenuButtonWebApp, WebAppInfo
+PAGE = "<!doctype html><html lang=\"uz\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>KADR AI Studio</title><style>body{background:#101218;color:#f5f5f5;font:16px system-ui;margin:24px}main{max-width:600px;margin:auto}section{background:#20232d;padding:18px;border-radius:16px;margin:16px 0}video{width:100%;max-height:55vh}button,input,select{font:inherit;margin:8px 0;max-width:100%}button{background:#b7f36b;border:0;padding:12px;border-radius:10px}small{color:#b9bfcc}</style><main><h1>KADR AI Studio</h1><small>Bepul mahalliy prototip · fayl serverga yuborilmaydi</small><section><h2>Video tanlash</h2><input id=\"file\" type=\"file\" accept=\"video/*\"><p id=\"info\"></p><video id=\"preview\" controls playsinline></video></section><section><h2>Montaj reja</h2><label>Format <select id=\"ratio\"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:5</option></select></label><br><label>Sarlavha <input id=\"title\" maxlength=\"150\"></label><br><label>Boshlanish (soniya) <input id=\"start\" type=\"number\" min=\"0\" value=\"0\"></label><br><label>Tugash (soniya) <input id=\"end\" type=\"number\" min=\"0\"></label><br><button id=\"save\">Montaj rejasini saqlash</button><p>Video eksport va AI funksiyalari hali ulanmagan.</p></section></main><script>let url;const f=document.querySelector('#file'),v=document.querySelector('#preview'),i=document.querySelector('#info');f.onchange=()=>{const x=f.files[0];if(!x)return;if(x.size>1000000000){i.textContent='1 GB limitdan katta';f.value='';return}if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(x);v.src=url;i.textContent=x.name+' · '+(x.size/1000000).toFixed(1)+' MB';};v.onloadedmetadata=()=>{document.querySelector('#end').value=Math.floor(v.duration)};document.querySelector('#save').onclick=()=>{const data={format:document.querySelector('#ratio').value,title:document.querySelector('#title').value,start:Number(document.querySelector('#start').value),end:Number(document.querySelector('#end').value)};if(!f.files[0]||data.end<=data.start||data.end>v.duration){alert('Video va vaqt oralig‘ini tekshiring');return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='kadr-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};</script></html>"
+class WebHandler(BaseHTTPRequestHandler):
+ def do_GET(self):
+  if self.path.split('?')[0] not in ('/', '/health'):
+   self.send_error(404); return
+  body = (PAGE if self.path.split('?')[0]=='/' else 'OK').encode('utf-8')
+  self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body)
+async def setup_menu(application):
+ try:
+  await application.bot.set_chat_menu_button(chat_id=OWNER,menu_button=MenuButtonWebApp(text='KADR AI STUDIO',web_app=WebAppInfo(url='https://kadr-ai-production.up.railway.app/')))
+ except Exception:
+  print('Owner menu setup failed',flush=True)
+Thread(target=ThreadingHTTPServer(('0.0.0.0',8080),WebHandler).serve_forever,daemon=True).start()
+
+app=Application.builder().token(TOKEN).post_init(setup_menu).build()
 app.add_handler(CommandHandler('start',start)); app.add_handler(CommandHandler('title',title)); app.add_handler(MessageHandler(filters.VIDEO|filters.Document.ALL,process))
 app.run_polling()
